@@ -165,7 +165,7 @@ const error = ref('')
 const bundles = ref<BundleStatusItem[]>([])
 const legacyCurrentBundle = ref<BundleStatusItem | null>(null)
 const suggestedBundle = ref('')
-const recommendedAssetBundle = ref('media-assets-02')
+const recommendedAssetBundle = ref('media-assets-03')
 const sizeLimitLabel = ref('100.0 MB')
 
 const loadBundleStatus = async () => {
@@ -191,7 +191,7 @@ const loadBundleStatus = async () => {
     bundles.value = response.bundles
     legacyCurrentBundle.value = response.legacyCurrentBundle || null
     suggestedBundle.value = response.suggestedBundle
-    recommendedAssetBundle.value = response.recommendedAssetBundle || 'media-assets-02'
+    recommendedAssetBundle.value = response.recommendedAssetBundle || 'media-assets-03'
     sizeLimitLabel.value = response.sizeLimitLabel
 
     if (!props.modelValue && response.currentBundle) {

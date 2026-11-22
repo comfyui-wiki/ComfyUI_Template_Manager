@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { collagePanels, fitOverlayGroup, fitOverlaySize, layoutOverlaysOnEdge, overlayPosition, overlaySourceCrop } from '../../lib/thumbnail-overlay-layout'
+import { collagePanels, fitOverlayGroup, fitOverlayHeight, fitOverlaySize, layoutOverlaysOnEdge, overlayPosition, overlaySourceCrop, overlayStackAxis } from '../../lib/thumbnail-overlay-layout'
 
 describe('overlay layout', () => {
   it('keeps all nine positions inside the canvas with a consistent inset', () => {
@@ -18,6 +18,12 @@ describe('overlay layout', () => {
     expect(overlaySourceCrop(200, 400, 1, .5, 1)).toEqual({ x: 0, y: 200, width: 200, height: 200 })
     expect(overlaySourceCrop(400, 200, 2)).toEqual({ x: 0, y: 0, width: 400, height: 200 })
     expect(fitOverlaySize(1, 9 / 16)).toEqual({ w: 9 / 16, h: 1 })
+    expect(fitOverlayHeight(.2, 2)).toEqual({ w: .4, h: .2 })
+    expect(fitOverlayHeight(1, 2)).toEqual({ w: 1, h: .5 })
+    expect(overlayStackAxis(.5, 0)).toBe('height')
+    expect(overlayStackAxis(.5, 1)).toBe('height')
+    expect(overlayStackAxis(0, .5)).toBe('width')
+    expect(overlayStackAxis(1, 0)).toBe('width')
   })
   it('stacks several overlays along an edge with a shared gap', () => {
     const left = layoutOverlaysOnEdge([{ w: .2, h: .2 }, { w: .2, h: .15 }], 0, .5, .04)

@@ -4,6 +4,22 @@ export function fitOverlaySize(width: number, ratio: number) {
   return { w, h: w / ratio }
 }
 
+/** Size from a shared height. `ratio` is width / height. */
+export function fitOverlayHeight(height: number, ratio: number) {
+  const h = Math.max(.001, Math.min(Math.max(.04, height), 1, 1 / Math.max(ratio, .001)))
+  return { w: h * ratio, h }
+}
+
+/**
+ * Left and right stacks share a width so their side edges line up.
+ * Top and bottom rows share a height so their top and bottom edges line up.
+ */
+export function overlayStackAxis(horizontal: number, vertical: number): 'width' | 'height' {
+  if (horizontal === 0 || horizontal === 1) return 'width'
+  if (vertical === 0 || vertical === 1) return 'height'
+  return 'width'
+}
+
 export function overlayPosition(w: number, h: number, horizontal: number, vertical: number) {
   const marginX = Math.min(.04, (1 - w) / 2)
   const marginY = Math.min(.04, (1 - h) / 2)

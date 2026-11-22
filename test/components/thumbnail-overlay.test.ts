@@ -146,6 +146,26 @@ describe('thumbnail overlay editor', () => {
     const restored = ctx.roundRect.mock.calls.at(-1)!
     expect(restored[2] / restored[3]).toBe(2)
   })
+  it('lines up top and bottom rows by a shared height', async () => {
+    await upload()
+    await wrapper.findAll('button').find(b => b.text().includes('one.png'))!.trigger('click')
+    await wrapper.get('[aria-label="Overlay crop ratio"]').setValue(String(9 / 16))
+    await wrapper.get('[aria-label="Layout all overlays"]').trigger('click')
+    await wrapper.get('[aria-label="Bottom center"]').trigger('click')
+    expect(wrapper.text()).toContain('Height')
+    draw()
+    const first = ctx.roundRect.mock.calls.at(-2)!
+    const second = ctx.roundRect.mock.calls.at(-1)!
+    expect(first[3]).toBeCloseTo(second[3])
+    expect(first[1]).toBeCloseTo(second[1])
+    await wrapper.get('[aria-label="Overlay height"]').setValue('20')
+    draw()
+    const resizedFirst = ctx.roundRect.mock.calls.at(-2)!
+    const resizedSecond = ctx.roundRect.mock.calls.at(-1)!
+    expect(resizedFirst[3]).toBeCloseTo(100)
+    expect(resizedSecond[3]).toBeCloseTo(100)
+    expect(resizedFirst[1]).toBeCloseTo(resizedSecond[1])
+  })
   it('removes overlays and clears them when the base changes', async () => {
     await upload()
     await wrapper.findAll('button').find(b => b.text() === 'Remove image')!.trigger('click')

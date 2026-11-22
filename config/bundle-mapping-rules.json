@@ -1,21 +1,22 @@
 {
   "categoryMapping": {
-    "Use cases": "media-assets-02",
-    "Image": "media-assets-02",
-    "Video": "media-assets-02",
-    "Audio": "media-assets-02",
-    "3D": "media-assets-02",
-    "Utility": "media-assets-02",
-    "Getting Started": "media-assets-02"
+    "Use cases": "media-assets-03",
+    "Image": "media-assets-03",
+    "Video": "media-assets-03",
+    "Audio": "media-assets-03",
+    "3D": "media-assets-03",
+    "Utility": "media-assets-03",
+    "Getting Started": "media-assets-03"
   },
-  "defaultBundle": "media-assets-02",
-  "recommendedAssetBundle": "media-assets-02",
+  "defaultBundle": "media-assets-03",
+  "recommendedAssetBundle": "media-assets-03",
   "frozenBundles": [
     "media-api",
     "media-image",
     "media-video",
     "media-other",
-    "media-assets-01"
+    "media-assets-01",
+    "media-assets-02"
   ],
   "sizeLimitMB": 100,
   "bundles": {
@@ -52,12 +53,18 @@
     "media-assets-02": {
       "label": "Media Assets 02",
       "pypiPackage": "comfyui-workflow-templates-media-assets-02",
+      "frozen": true,
+      "frozenReason": "Asset shard 02 is frozen near PyPI 100 MB limit (0.1.36, 152 templates) — do not add new templates"
+    },
+    "media-assets-03": {
+      "label": "Media Assets 03",
+      "pypiPackage": "comfyui-workflow-templates-media-assets-03",
       "frozen": false
     }
   },
   "notes": {
     "description": "Maps template categories to bundle names",
-    "categoryMapping": "New templates should use recommendedAssetBundle (media-assets-02). Frozen bundles are media-* plus media-assets-01.",
+    "categoryMapping": "New templates should use recommendedAssetBundle (media-assets-03). Frozen bundles are media-* plus media-assets-01 and media-assets-02.",
     "defaultBundle": "Default bundle when category is unknown",
     "frozenBundles": "Frozen PyPI wheels — shown read-only if the template is already assigned; not selectable for new assignments",
     "sizeLimitMB": "PyPI wheel size soft limit used for bundle capacity indicators"

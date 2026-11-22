@@ -24,7 +24,7 @@ export function isFrozenBundle(bundleId: string): boolean {
 }
 
 export function getRecommendedAssetBundle(): string {
-  return bundleMappingRules.recommendedAssetBundle || bundleMappingRules.defaultBundle || 'media-assets-02'
+  return bundleMappingRules.recommendedAssetBundle || bundleMappingRules.defaultBundle || 'media-assets-03'
 }
 
 export function getBundleLabel(bundleId: string): string {

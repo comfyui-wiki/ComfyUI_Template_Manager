@@ -113,8 +113,8 @@
           <input aria-label="Overlay group spacing" type="range" min="0" max="12" step="1" :value="stackGap * 100" :disabled="disabled || layoutScope !== 'all' || items.length < 2" class="w-full accent-sky-600" @input="setGap(Number(($event.target as HTMLInputElement).value) / 100)">
         </label>
         <label class="block space-y-1 text-xs">
-          <span class="flex justify-between"><span>Width</span><span class="tabular-nums text-muted-foreground">{{ Math.round(active.w * 100) }}%</span></span>
-          <input aria-label="Overlay width" type="range" min="4" max="100" :value="active.w * 100" :disabled="disabled" class="w-full accent-sky-600" @input="setWidth(Number(($event.target as HTMLInputElement).value) / 100)">
+          <span class="flex justify-between"><span>{{ sizeAxis === 'height' ? 'Height' : 'Width' }}</span><span class="tabular-nums text-muted-foreground">{{ Math.round(activeSpan * 100) }}%</span></span>
+          <input :aria-label="sizeAxis === 'height' ? 'Overlay height' : 'Overlay width'" type="range" min="4" max="100" :value="activeSpan * 100" :disabled="disabled" class="w-full accent-sky-600" @input="setSpan(Number(($event.target as HTMLInputElement).value) / 100)">
         </label>
         <label class="block space-y-1 text-xs">
           <span class="flex justify-between"><span>White border</span><span class="tabular-nums text-muted-foreground">{{ active.border }} px</span></span>
@@ -124,7 +124,7 @@
           <span class="flex justify-between"><span>Corner radius</span><span class="tabular-nums text-muted-foreground">{{ active.radius }} px</span></span>
           <input aria-label="Corner radius" type="range" min="0" max="100" :value="active.radius" :disabled="disabled" class="w-full accent-sky-600" @input="setRadius(Number(($event.target as HTMLInputElement).value))">
         </label>
-        <p class="text-[11px] text-muted-foreground">All overlays share the edge, spacing, width, border, and corners. New stills reuse these settings. This image edits only the selected still.</p>
+        <p class="text-[11px] text-muted-foreground">All overlays share the edge, spacing, {{ sizeAxis === 'height' ? 'height' : 'width' }}, border, and corners. Top and bottom rows line up by height; side stacks line up by width. New stills reuse these settings. This image edits only the selected still.</p>
       </aside>
     </div>
 
@@ -186,7 +186,7 @@ import {
   Trash2,
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
-import { fitOverlayGroup, overlaySourceCrop, fitOverlaySize, overlayPosition, layoutOverlaysOnEdge, clampOverlayGap } from '~/lib/thumbnail-overlay-layout'
+import { fitOverlayGroup, overlaySourceCrop, fitOverlayHeight, fitOverlaySize, overlayPosition, overlayStackAxis, layoutOverlaysOnEdge, clampOverlayGap } from '~/lib/thumbnail-overlay-layout'
 import { loadOverlayStylePrefs, saveOverlayStylePrefs } from '~/lib/thumbnail-overlay-style'
 
 const props = defineProps<{ src: string; video: boolean; size: number; crop: { x: number; y: number; size: number } | null; start: number; end: number; speed: number; disabled: boolean; resetKey?: number; renderBase?: (ctx: CanvasRenderingContext2D, size: number) => void; hideSplit?: boolean }>()
@@ -200,6 +200,17 @@ const layoutScope = ref<'selected' | 'all'>(remembered.layoutScope)
 const stackGap = ref(remembered.gap)
 const lastLayout = ref<{ x: number; y: number } | null>(remembered.layout)
 const active = computed(() => items.value.find(i => i.id === selected.value) || items.value.at(-1))
+const sizeAxis = computed(() => {
+  const layout = lastLayout.value
+  if (!layout) return 'width' as const
+  const grouped = layoutScope.value === 'all' && items.value.length > 1
+  if (grouped || (active.value && isAt(layout.x, layout.y))) return overlayStackAxis(layout.x, layout.y)
+  return 'width' as const
+})
+const activeSpan = computed(() => {
+  if (!active.value) return remembered.width
+  return sizeAxis.value === 'height' ? active.value.h : active.value.w
+})
 const stage = ref<HTMLElement>()
 const preview = ref<HTMLCanvasElement>()
 const overlayInput = ref<HTMLInputElement>()
@@ -259,6 +270,10 @@ function setLayoutScope(scope: 'selected' | 'all') {
   persistPrefs()
 }
 function applyGroupLayout(horizontal: number, vertical: number) {
+  if (overlayStackAxis(horizontal, vertical) === 'height') {
+    const span = active.value?.h ?? items.value[0]?.h ?? remembered.width
+    equalizeSpan(items.value, 'height', span)
+  }
   const fitted = fitOverlayGroup(items.value, horizontal === 0 || horizontal === 1, stackGap.value)
   fitted.forEach((size, index) => Object.assign(items.value[index], size))
   const packed = layoutOverlaysOnEdge(
@@ -297,6 +312,31 @@ function resizeItem(item: Overlay, width: number, ratio: number) {
   item.x = Math.max(0, Math.min(1 - item.w, cx - item.w / 2))
   item.y = Math.max(0, Math.min(1 - item.h, cy - item.h / 2))
 }
+function equalizeSpan(list: Overlay[], axis: 'width' | 'height', span: number) {
+  const ratios = list.map(item => item.w / item.h)
+  const apply = (value: number) => {
+    list.forEach((item, index) => {
+      Object.assign(item, axis === 'height' ? fitOverlayHeight(value, ratios[index]) : fitOverlaySize(value, ratios[index]))
+    })
+  }
+  apply(span)
+  const limited = Math.min(...list.map(item => axis === 'height' ? item.h : item.w))
+  if (limited < span - 1e-4) apply(limited)
+}
+function setSpan(span: number) {
+  if (props.disabled) return
+  const axis = sizeAxis.value
+  for (const item of styleTargets()) {
+    const ratio = item.w / item.h
+    const cx = item.x + item.w / 2, cy = item.y + item.h / 2
+    Object.assign(item, axis === 'height' ? fitOverlayHeight(span, ratio) : fitOverlaySize(span, ratio))
+    item.x = Math.max(0, Math.min(1 - item.w, cx - item.w / 2))
+    item.y = Math.max(0, Math.min(1 - item.h, cy - item.h / 2))
+  }
+  relayoutIfGrouped()
+  persistPrefs()
+  changed()
+}
 function relayoutIfGrouped() {
   if (layoutScope.value === 'all' && lastLayout.value && items.value.length > 1) {
     applyGroupLayout(lastLayout.value.x, lastLayout.value.y)
@@ -307,13 +347,6 @@ function setRatio(value: string) {
   active.value.ratio = value
   active.value.focusX = active.value.focusY = .5
   resizeItem(active.value, active.value.w, value === 'original' ? active.value.image.naturalWidth / active.value.image.naturalHeight : Number(value))
-  relayoutIfGrouped()
-  persistPrefs()
-  changed()
-}
-function setWidth(width: number) {
-  if (props.disabled) return
-  for (const item of styleTargets()) resizeItem(item, width, item.w / item.h)
   relayoutIfGrouped()
   persistPrefs()
   changed()
@@ -341,7 +374,9 @@ async function addFiles(files: File[]) {
       await image.decode()
       if (disposed || version !== generation) { URL.revokeObjectURL(url); continue }
       const ratio = image.naturalWidth / image.naturalHeight
-      const size = fitOverlaySize(style.width, ratio)
+      const edge = lastLayout.value ? overlayStackAxis(lastLayout.value.x, lastLayout.value.y) : 'width'
+      const sharedHeight = edge === 'height' && items.value.length ? items.value[0].h : null
+      const size = sharedHeight != null ? fitOverlayHeight(sharedHeight, ratio) : fitOverlaySize(style.width, ratio)
       const pos = lastLayout.value
         ? overlayPosition(size.w, size.h, lastLayout.value.x, lastLayout.value.y)
         : { x: .1, y: .1 }
@@ -445,7 +480,10 @@ watch(() => props.src, () => {
   still.value?.decode?.().catch(() => {})
 })
 watch(() => [props.start, props.end, props.speed], play)
-onMounted(() => { frame = requestAnimationFrame(render) })
+onMounted(() => {
+  frame = requestAnimationFrame(render)
+  if (lastLayout.value && overlayStackAxis(lastLayout.value.x, lastLayout.value.y) === 'height') relayoutIfGrouped()
+})
 onBeforeUnmount(() => { disposed = true; cancelAnimationFrame(frame); reset() })
 async function exportPng(): Promise<Blob | null> {
   if (!items.value.length) return null

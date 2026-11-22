@@ -16,6 +16,12 @@
 
               <ColorModeSwitcher />
 
+              <ContentLocaleSwitcher
+                v-model="contentLocale"
+                :locales="availableLocales"
+                :loading="translationsLoading"
+              />
+
               <Button
                 v-if="isMounted"
                 @click="showLocalSettings = true"
@@ -556,12 +562,14 @@ import CreatorManager from '~/components/CreatorManager.vue'
 import CreatePRModal from '~/components/CreatePRModal.vue'
 import TemplateMainContent from '~/components/TemplateMainContent.vue'
 import { normalizeTemplateSearchQuery, templateMatchesSearch } from '~/lib/template-search'
+import { applyContentLocale } from '~/lib/content-locale-overlay'
 import bundleMappingRules from '~/config/bundle-mapping-rules.json'
 import LocalSettingsModal from '~/components/LocalSettingsModal.vue'
 import ThumbnailFieldEditor from '~/components/ThumbnailFieldEditor.vue'
 import LocalModeBanner from '~/components/LocalModeBanner.vue'
 import ModelLinkScanBanner from '~/components/ModelLinkScanBanner.vue'
 import NoteModelSizeScan from '~/components/NoteModelSizeScan.vue'
+import ContentLocaleSwitcher from '~/components/ContentLocaleSwitcher.vue'
 
 const { status } = useAuth()
 const { resolveRepoFileUrl } = useRepoAssets()
@@ -627,6 +635,15 @@ const {
   scanModelLinks,
   resetScan: resetModelLinkScan
 } = useModelLinkScan()
+
+const {
+  contentLocale,
+  availableLocales,
+  translatedCategories,
+  translationsLoading,
+  loadTranslations,
+  resetTranslations
+} = useContentLocale()
 
 const handleLocalSettingsSaved = () => {
   resetNodeCompatScan()
@@ -721,6 +738,19 @@ const loadCreatorsData = async (owner: string, repo: string, branch: string) => 
   }
 }
 
+/** Match displayed templates source: compare only when browsing a PR baseline. */
+const resolveContentLocaleAtRef = (): 'working-tree' | 'compare' => {
+  return isViewingPR.value ? 'compare' : 'working-tree'
+}
+
+const refreshContentLocale = async (owner: string, repo: string, branch: string) => {
+  if (contentLocale.value === 'en') {
+    resetTranslations()
+    return
+  }
+  await loadTranslations(owner, repo, branch, resolveContentLocaleAtRef())
+}
+
 const loadTemplates = async (owner: string, repo: string, branch: string, forceRefresh = false) => {
   console.log(`[LoadTemplates] Loading from ${owner}/${repo}/${branch}`, forceRefresh ? '(force refresh)' : '')
   loading.value = true
@@ -737,6 +767,9 @@ const loadTemplates = async (owner: string, repo: string, branch: string, forceR
       loadLogoConfiguration(owner, repo, branch),
       loadCreatorsData(owner, repo, branch)
     ])
+
+    // Content-locale overlay (skip fetch when English)
+    void refreshContentLocale(owner, repo, branch)
 
     console.log('[LoadTemplates] Templates loaded successfully')
     console.log('[LoadTemplates] Categories with diff:', categoriesWithDiff.value?.length || 0)
@@ -1032,14 +1065,29 @@ watch([prId, status], ([newPrId, newStatus]) => {
   }
 }, { immediate: true })
 
-// Computed
-const categories = computed(() => {
-  return categoriesWithDiff.value || []
-})
-
 // Check if we're viewing a PR branch (browsing mode, editing disabled)
 const isViewingPR = computed(() => {
   return viewingPRBranch.value !== null
+})
+
+// Computed — overlay translated display fields when a non-English locale is selected
+const categories = computed<any[]>(() => {
+  const base = (categoriesWithDiff.value || []) as any[]
+  if (contentLocale.value === 'en' || !translatedCategories.value) {
+    return base
+  }
+  return applyContentLocale(base, translatedCategories.value) as any[]
+})
+
+// Category/tag filters are keyed by localized strings — reset on locale change
+watch(contentLocale, async (lang, prev) => {
+  if (lang === prev) return
+  selectedCategory.value = 'all'
+  selectedTag.value = 'all'
+
+  if (!selectedRepo.value || !selectedBranch.value) return
+  const [owner, name] = selectedRepo.value.split('/')
+  await refreshContentLocale(owner, name, selectedBranch.value)
 })
 
 // Repo base URL for logos
