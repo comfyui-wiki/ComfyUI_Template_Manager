@@ -675,10 +675,12 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
 import { Button } from '@/components/ui/button'
+import { parseWorkflowForInputFiles } from '@/lib/workflow-input-files'
+import { parseWorkflowForOutputFiles } from '@/lib/workflow-output-files'
 
 interface InputFileRef {
   filename: string // Actual filename from workflow JSON
-  nodeId: number
+  nodeId: number | string
   nodeType: string
   mediaType: string // image, video, audio, 3d
   exists: boolean
@@ -688,7 +690,7 @@ interface InputFileRef {
 
 interface OutputFileRef {
   filename: string // Output filename (can be empty initially)
-  nodeId: number
+  nodeId: number | string
   nodeType: string
   mediaType: string // image, video, audio, 3d
   exists: boolean
@@ -787,12 +789,6 @@ const tempOutputFilename = ref<string>('')
 
 // Format change tracking
 const formatChangedFiles = ref<Map<string, string>>(new Map())
-
-// Node types that require input assets (from Python script)
-const INPUT_NODE_TYPES = ['LoadImage', 'LoadAudio', 'LoadVideo', 'VHS_LoadVideo', 'Load3D', 'LoadImageMask']
-
-// Node types that produce output assets (from Python script)
-const OUTPUT_NODE_TYPES = ['SaveImage', 'SaveImageAdvanced', 'SaveVideo', 'SaveAudio', 'SaveAudioMP3', 'VHS_VideoCombine', 'Save3DModel', 'Preview3D', 'PreviewAudio', 'SaveSVGNode']
 
 // Computed
 const hasWarnings = computed(() => {
@@ -1001,119 +997,13 @@ const extractCustomNodesFromWorkflow = (workflowJson: string): string[] => {
   }
 }
 
-// Parse workflow JSON to extract input file references
-const parseWorkflowForInputFiles = (workflowJson: string): InputFileRef[] => {
-  try {
-    const data = JSON.parse(workflowJson)
-    const nodes = data.nodes || []
-    const refs: InputFileRef[] = []
-
-    for (const node of nodes) {
-      if (!node || typeof node !== 'object') continue
-
-      const nodeType = node.type
-      if (INPUT_NODE_TYPES.includes(nodeType)) {
-        const widgetsValues = node.widgets_values
-        let filename: string | null = null
-
-        // Handle different widgets_values formats
-        if (nodeType === 'VHS_LoadVideo') {
-          // VHS_LoadVideo uses object format: { video: "filename.mp4", ... }
-          if (widgetsValues && typeof widgetsValues === 'object' && !Array.isArray(widgetsValues)) {
-            filename = widgetsValues.video
-          }
-        } else {
-          // Standard nodes use array format: ["filename.png"]
-          if (Array.isArray(widgetsValues) && widgetsValues.length > 0) {
-            filename = widgetsValues[0]
-          }
-        }
-
-        if (filename) {
-          refs.push({
-            filename, // Use actual filename from workflow (backend handles prefixes)
-            nodeId: node.id,
-            nodeType,
-            mediaType: getMediaTypeFromNodeType(nodeType),
-            exists: false, // Will be checked against GitHub
-          })
-        }
-      }
-    }
-
-    return refs
-  } catch (error) {
-    console.error('Failed to parse workflow JSON:', error)
-    return []
-  }
-}
-
-// Helper: Get media type from node type
-const getMediaTypeFromNodeType = (nodeType: string): string => {
-  const lowerType = nodeType.toLowerCase()
-  if (lowerType.includes('image')) return 'image'
-  if (lowerType.includes('video')) return 'video'
-  if (lowerType.includes('audio')) return 'audio'
-  if (lowerType.includes('3d') || lowerType.includes('model')) return '3d'
-  if (lowerType.includes('svg')) return 'image'
-  return 'image' // default fallback
-}
-
-/** Infer output filename from SaveImageAdvanced widgets: [prefix, format, ...] */
-const extractOutputFilenameHint = (node: { type: string; widgets_values?: unknown }): string => {
-  if (node.type !== 'SaveImageAdvanced') return ''
-
-  const widgetsValues = node.widgets_values
-  if (!Array.isArray(widgetsValues) || widgetsValues.length === 0) return ''
-
-  const prefix = typeof widgetsValues[0] === 'string' ? widgetsValues[0].trim() : ''
-  if (!prefix) return ''
-
-  const format = typeof widgetsValues[1] === 'string'
-    ? widgetsValues[1].trim().replace(/^\./, '')
-    : 'png'
-
-  return `${prefix}.${format || 'png'}`
-}
-
-// Parse workflow JSON to extract output file references
-const parseWorkflowForOutputFiles = (workflowJson: string): OutputFileRef[] => {
-  try {
-    const data = JSON.parse(workflowJson)
-    const nodes = data.nodes || []
-    const refs: OutputFileRef[] = []
-
-    for (const node of nodes) {
-      if (!node || typeof node !== 'object') continue
-
-      const nodeType = node.type
-      if (OUTPUT_NODE_TYPES.includes(nodeType)) {
-        const mediaType = getMediaTypeFromNodeType(nodeType)
-
-        refs.push({
-          filename: extractOutputFilenameHint(node),
-          nodeId: node.id,
-          nodeType,
-          mediaType,
-          exists: false,
-        })
-      }
-    }
-
-    return refs
-  } catch (error) {
-    console.error('Failed to parse workflow JSON for outputs:', error)
-    return []
-  }
-}
-
 /** Parse workflow JSON and sync input/output refs (source of truth: workflow file). */
 const applyWorkflowIoFromContent = async (
   content: string,
   options?: { emitCustomNodes?: boolean; silent?: boolean }
 ) => {
-  const refs = parseWorkflowForInputFiles(content)
-  const outputRefs = parseWorkflowForOutputFiles(content)
+  const refs: InputFileRef[] = parseWorkflowForInputFiles(content)
+  const outputRefs: OutputFileRef[] = parseWorkflowForOutputFiles(content)
 
   for (const ref of refs) {
     if (reuploadedInputFiles.value.has(ref.filename)) {
