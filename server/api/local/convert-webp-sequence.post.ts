@@ -40,8 +40,8 @@ export default defineEventHandler(async (event) => {
       await fs.writeFile(`${tempDir}/${sequenceFrameName(index)}`, frame.data)
     }
     await execFileAsync(
-      'ffmpeg',
-      ['-y', ...slideshowFfmpegArgs({ fps, quality, outputFileName: 'output.webp' })],
+      ffmpegBinary(),
+      ['-y', ...modernFfmpegArgs(slideshowFfmpegArgs({ fps, quality, outputFileName: 'output.webp' }))],
       { cwd: tempDir, maxBuffer: 20 * 1024 * 1024 }
     )
     setHeader(event, 'Content-Type', 'image/webp')

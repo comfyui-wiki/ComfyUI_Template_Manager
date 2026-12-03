@@ -28,7 +28,7 @@ export default defineEventHandler(async event => {
     for (const [i, source] of sources.entries()) await fs.writeFile(`${dir}/${inputs[i].name}`, source.data)
     const overlay = parts?.find(p => p.name === 'overlay' && p.type === 'image/png')
     if (overlay) await fs.writeFile(`${dir}/overlay.png`, overlay.data)
-    await run('ffmpeg', splitCoverArgs({ ...settings, inputs, overlay: !!overlay }), { cwd: dir, timeout: 120000, maxBuffer: 2 * 1024 * 1024 })
+    await run(ffmpegBinary(), modernFfmpegArgs(splitCoverArgs({ ...settings, inputs, overlay: !!overlay })), { cwd: dir, timeout: 120000, maxBuffer: 2 * 1024 * 1024 })
     setHeader(event, 'Content-Type', 'image/webp')
     return await fs.readFile(`${dir}/split.webp`)
   } finally { await fs.rm(dir, { recursive: true, force: true }) }
