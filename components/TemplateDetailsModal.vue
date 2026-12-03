@@ -158,9 +158,19 @@
                         <span>Node #{{ file.nodeId }}</span>
                         <span>•</span>
                         <span class="capitalize">{{ file.mediaType || 'unknown' }}</span>
+                        <template v-if="file.size > 0">
+                          <span>•</span>
+                          <span>{{ formatFileSize(file.size) }}</span>
+                        </template>
                       </div>
                     </div>
                   </div>
+                  <Button @click="downloadOutputFile(file)" size="sm" variant="outline" class="gap-2 flex-shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                    Download
+                  </Button>
                 </div>
               </div>
             </CardContent>
@@ -353,16 +363,11 @@ const isOpen = ref(props.open || false)
 const loading = ref(false)
 const thumbnails = ref<any[]>([])
 const inputFiles = ref<any[]>([])
+const outputFiles = ref<any[]>([])
 const modelLinks = ref<ExportedModelLink[]>([])
 const modelLinksStatus = ref<'idle' | 'loading' | 'ready'>('idle')
 const modelLinksCopied = ref(false)
 const modelLinksJson = computed(() => formatModelLinksJson(modelLinks.value))
-
-
-const outputFiles = computed(() => {
-  if (!props.template?.io?.outputs || !Array.isArray(props.template.io.outputs)) return []
-  return props.template.io.outputs
-})
 
 const thumbnailVariant = computed(() => {
   return props.template?.thumbnailVariant || 'none'
@@ -373,6 +378,7 @@ watch(() => props.open, (value) => {
   if (value) {
     loadThumbnails()
     loadInputFiles()
+    loadOutputFiles()
   }
 })
 
@@ -491,8 +497,45 @@ const downloadModelLinks = () => {
   window.URL.revokeObjectURL(downloadUrl)
 }
 
+const loadOutputFiles = async () => {
+  outputFiles.value = []
+
+  if (!props.template?.io?.outputs || !Array.isArray(props.template.io.outputs)) return
+
+  const outputFileRefs: any[] = []
+
+  for (const file of props.template.io.outputs) {
+    if (!file?.file) continue
+
+    const fileUrl = repoAssetUrl(`output/${file.file}`, true)
+    const fileRef: any = {
+      ...file,
+      exists: false,
+      size: 0,
+      url: fileUrl
+    }
+
+    try {
+      const response = await fetch(fileUrl, { method: 'HEAD' })
+      if (response.ok) {
+        const contentLength = response.headers.get('content-length')
+        fileRef.exists = true
+        fileRef.size = contentLength ? parseInt(contentLength) : 0
+        fileRef.url = fileUrl
+      }
+    } catch {
+      fileRef.exists = false
+    }
+
+    outputFileRefs.push(fileRef)
+  }
+
+  outputFiles.value = outputFileRefs.filter(f => f.exists)
+}
+
 const loadInputFiles = async () => {
   inputFiles.value = []
+  outputFiles.value = []
   modelLinks.value = []
   modelLinksCopied.value = false
   modelLinksStatus.value = 'loading'
@@ -607,6 +650,29 @@ const downloadInputFile = async (file: any) => {
   } catch (error) {
     console.error('[Download Input File] Error:', error)
     alert('Failed to download input file')
+  }
+}
+
+const downloadOutputFile = async (file: any) => {
+  try {
+    const response = await fetch(file.url)
+
+    if (!response.ok) {
+      throw new Error('Failed to download output file')
+    }
+
+    const blob = await response.blob()
+    const downloadUrl = window.URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = downloadUrl
+    link.download = file.file
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    window.URL.revokeObjectURL(downloadUrl)
+  } catch (error) {
+    console.error('[Download Output File] Error:', error)
+    alert('Failed to download output file')
   }
 }
 
