@@ -73,6 +73,37 @@ export function modelEntries(properties: unknown): JsonRecord[] {
   })
 }
 
+const MODEL_FILE_RE = /^[A-Za-z0-9_\-.+]+\.(?:safetensors|ckpt|pth|pt|onnx|bin|gguf)$/
+const NOTE_NODE_TYPES = new Set(['markdownnote', 'note'])
+const NOTE_TREE_FILE_RE = /[A-Za-z0-9_\-.+]+\.(?:safetensors|ckpt|pth|pt|onnx|bin|gguf)/g
+const MODEL_LINKS_HEADING_RE = /(?:^|\n)#{1,6}\s*model\s*links?\b/i
+const MARKDOWN_LINK_RE = /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g
+
+function isNoteNodeType(nodeType: string): boolean {
+  return NOTE_NODE_TYPES.has(nodeType.toLowerCase())
+}
+
+function baseModelName(value: string): string | null {
+  const trimmed = value.trim()
+  if (!trimmed || /\s/.test(trimmed)) return null
+  const base = trimmed.split(/[\\/]/).pop() || ''
+  return MODEL_FILE_RE.test(base) ? base : null
+}
+
+/** Model file basenames found in a widgets_values array/object or a widgets_values_named object. */
+export function modelFilesFromWidgets(widgets: unknown): string[] {
+  const values: unknown[] = Array.isArray(widgets)
+    ? widgets
+    : (widgets && typeof widgets === 'object' ? Object.values(widgets as JsonRecord) : [])
+  const files: string[] = []
+  for (const value of values) {
+    if (typeof value !== 'string') continue
+    const base = baseModelName(value)
+    if (base && !files.includes(base)) files.push(base)
+  }
+  return files
+}
+
 function modelNamesWithUrl(models: JsonRecord[]): Set<string> {
   const names = new Set<string>()
   for (const model of models) {
@@ -259,7 +290,15 @@ function analyzeMatching(
           nodeType,
           scope,
           models: [...missingInProperties, ...extraInProperties],
-          message: `Node ${nodeId(node)} (${nodeType}) [${scope}] ${parts.join('; ')}`
+          message: `Node ${nodeId(node)} (${nodeType}) [${scope}] ${parts.join('; ')}`,
+          details: [
+            ...(missingInProperties.length > 0
+              ? [{ label: 'Missing in properties.models', values: missingInProperties }]
+              : []),
+            ...(extraInProperties.length > 0
+              ? [{ label: 'Only in properties.models', values: extraInProperties }]
+              : [])
+          ]
         })
       }
     } else if (!inSubgraphDef) {
@@ -269,7 +308,8 @@ function analyzeMatching(
         nodeType,
         scope,
         models: files,
-        message: `Node ${nodeId(node)} (${nodeType}) [${scope}] missing properties.models for: ${files.join(', ')}`
+        message: `Node ${nodeId(node)} (${nodeType}) [${scope}] missing properties.models for: ${files.join(', ')}`,
+        details: [{ label: 'Missing properties.models for', values: files }]
       })
     }
   }
@@ -323,7 +363,11 @@ function analyzeSubgraphInstances(
           models: [value],
           innerNodeId: nodeId(inner),
           innerNodeType: innerType,
-          message: `Subgraph instance ${nodeId(instance)} (${nodeType}) [${scope}] uses '${value}' but inner node ${nodeId(inner)} (${innerType}) documents: ${definitionModels.length ? definitionModels.join(', ') : '[]'}`
+          message: `Subgraph instance ${nodeId(instance)} (${nodeType}) [${scope}] uses '${value}' but inner node ${nodeId(inner)} (${innerType}) documents: ${definitionModels.length ? definitionModels.join(', ') : '[]'}`,
+          details: [
+            { label: 'Instance uses', values: [value] },
+            { label: 'Definition documents', values: definitionModels.length ? definitionModels : ['(none)'] }
+          ]
         })
       }
     }
@@ -336,9 +380,176 @@ function analyzeSubgraphInstances(
         nodeType,
         scope,
         models: missing,
-        message: `Subgraph instance ${nodeId(instance)} (${nodeType}) [${scope}] has no download URL for: ${missing.join(', ')}`
+        message: `Subgraph instance ${nodeId(instance)} (${nodeType}) [${scope}] has no download URL for: ${missing.join(', ')}`,
+        details: [{ label: 'Models without download URL', values: missing }]
       })
     }
+  }
+}
+
+function analyzeWidgetNamedValues(
+  data: JsonRecord,
+  issues: ModelLinkIssue[],
+  whitelist: ModelLinkWhitelist
+) {
+  for (const { scope, node } of iterScopedNodes(data)) {
+    const nodeType = String(node.type || '')
+    if (isNoteNodeType(nodeType) || isNodeIgnored(nodeType, whitelist)) continue
+    const widgetsValues = node.widgets_values
+    const widgetsNamed = node.widgets_values_named
+    if (!Array.isArray(widgetsValues)) continue
+    if (!widgetsNamed || typeof widgetsNamed !== 'object' || Array.isArray(widgetsNamed)) continue
+
+    const valuesFiles = modelFilesFromWidgets(widgetsValues)
+    const namedFiles = modelFilesFromWidgets(widgetsNamed)
+    if (valuesFiles.length === 0 && namedFiles.length === 0) continue
+    const a = [...valuesFiles].sort()
+    const b = [...namedFiles].sort()
+    if (a.join('|') === b.join('|')) continue
+
+    issues.push({
+      kind: 'widget_named_mismatch',
+      nodeId: nodeId(node),
+      nodeType,
+      scope,
+      models: [...new Set([...valuesFiles, ...namedFiles])],
+      message: `Node ${nodeId(node)} (${nodeType}) [${scope}] widgets_values_named disagrees with widgets_values: widgets_values=[${a.join(', ')}], widgets_values_named=[${b.join(', ')}]`,
+      details: [
+        { label: 'Loaded (widgets_values)', values: a },
+        { label: 'Metadata (widgets_values_named)', values: b }
+      ]
+    })
+  }
+}
+
+function collectNoteNodes(data: JsonRecord): Array<{ node: JsonRecord, texts: string[] }> {
+  const notes: Array<{ node: JsonRecord, texts: string[] }> = []
+  for (const { node } of iterScopedNodes(data)) {
+    if (!isNoteNodeType(String(node.type || ''))) continue
+    const texts: string[] = []
+    const push = (value: unknown) => {
+      if (typeof value !== 'string' || !value.trim() || texts.includes(value)) return
+      texts.push(value)
+    }
+    if (Array.isArray(node.widgets_values)) {
+      for (const value of node.widgets_values) push(value)
+    } else if (node.widgets_values && typeof node.widgets_values === 'object') {
+      for (const value of Object.values(node.widgets_values as JsonRecord)) push(value)
+    }
+    const named = asRecord(node.widgets_values_named)
+    if (named) {
+      if (named.text !== undefined) push(named.text)
+      else for (const value of Object.values(named)) push(value)
+    }
+    notes.push({ node, texts })
+  }
+  return notes
+}
+
+function noteTreeModelFiles(noteText: string): string[] {
+  const names: string[] = []
+  for (const match of noteText.matchAll(/```([\s\S]*?)```/g)) {
+    const block = match[1]
+    if (!/[├└│]/.test(block)) continue
+    for (const fileMatch of block.matchAll(NOTE_TREE_FILE_RE)) {
+      if (!names.includes(fileMatch[0])) names.push(fileMatch[0])
+    }
+  }
+  return names
+}
+
+function collectLoadedModelFiles(data: JsonRecord, whitelist: ModelLinkWhitelist): string[] {
+  const defs = collectSubgraphDefs(data)
+  const files = new Set<string>()
+  for (const { node } of iterScopedNodes(data)) {
+    const nodeType = String(node.type || '')
+    if (isNoteNodeType(nodeType) || isNodeIgnored(nodeType, whitelist)) continue
+
+    let own = modelFilesFromWidgets(node.widgets_values)
+    if (own.length === 0) own = modelFilesFromWidgets(node.widgets_values_named)
+
+    if (isSubgraphNode(nodeType)) {
+      const subgraph = defs[nodeType]
+      if (subgraph) {
+        const ignored = new Set<string>()
+        for (const { slot, value } of instanceWidgetPairs(node, subgraph)) {
+          if (typeof value !== 'string') continue
+          const base = baseModelName(value)
+          if (!base) continue
+          const inner = findInnerNodeForInput(subgraph, slot)
+          if (inner && isNodeIgnored(String(inner.type || ''), whitelist)) ignored.add(base)
+        }
+        own = own.filter(file => !ignored.has(file))
+      }
+    }
+    for (const file of own) files.add(file)
+  }
+  return [...files]
+}
+
+function isModelNoteText(text: string): boolean {
+  if (MODEL_LINKS_HEADING_RE.test(text)) return true
+  if (noteTreeModelFiles(text).length > 0) return true
+  if (new RegExp(NOTE_TREE_FILE_RE.source).test(text)) return true
+  for (const match of text.matchAll(MARKDOWN_LINK_RE)) {
+    if (baseModelName(match[1]) || baseModelName(match[2].split('?')[0].split('/').pop() || '')) return true
+  }
+  return false
+}
+
+function analyzeNoteModels(
+  data: JsonRecord,
+  issues: ModelLinkIssue[],
+  whitelist: ModelLinkWhitelist
+) {
+  const notes = collectNoteNodes(data)
+  const loaded = collectLoadedModelFiles(data, whitelist)
+
+  // A workflow that embeds model values but writes no model note is a hint, not an error.
+  const emitNotWritten = () => {
+    if (loaded.length === 0) return
+    const sorted = [...loaded].sort()
+    issues.push({
+      kind: 'note_not_written',
+      nodeId: '-',
+      nodeType: 'MarkdownNote',
+      scope: 'top-level',
+      models: sorted,
+      severity: 'warning',
+      message: `Workflow loads model file(s) without a model note: ${sorted.join(', ')}`,
+      details: [{ label: 'Loaded models', values: sorted }]
+    })
+  }
+
+  if (notes.length === 0) {
+    emitNotWritten()
+    return
+  }
+
+  const allTexts = notes.flatMap(note => note.texts)
+  const noteText = allTexts.join('\n')
+  // Notes that carry no model information at all (tips, controls, size notes) are
+  // not model notes: there is nothing to keep complete.
+  if (!noteText.trim() || !allTexts.some(isModelNoteText)) {
+    emitNotWritten()
+    return
+  }
+  const lowerNote = noteText.toLowerCase()
+  const noteNode = notes.find(note => note.texts.length > 0)?.node ?? notes[0].node
+  const noteNodeId = nodeId(noteNode)
+  const noteNodeType = String(noteNode.type || 'MarkdownNote')
+
+  const missing = loaded.filter(file => !lowerNote.includes(file.toLowerCase())).sort()
+  if (missing.length > 0) {
+    issues.push({
+      kind: 'note_missing_model',
+      nodeId: noteNodeId,
+      nodeType: noteNodeType,
+      scope: 'top-level',
+      models: missing,
+      message: `Model note is missing model file(s) the workflow loads: ${missing.join(', ')}`,
+      details: [{ label: 'Missing from note', values: missing }]
+    })
   }
 }
 
@@ -365,9 +576,18 @@ export function analyzeWorkflowModelLinks(
   const issues: ModelLinkIssue[] = []
   analyzeMatching(record, issues, whitelist)
   analyzeSubgraphInstances(record, issues, whitelist)
+  analyzeWidgetNamedValues(record, issues, whitelist)
+  analyzeNoteModels(record, issues, whitelist)
+  const errorCount = issues.filter(issue => issue.severity !== 'warning').length
+  const warningCount = issues.length - errorCount
+  const status: TemplateModelLinkResult['status'] = errorCount > 0
+    ? 'error'
+    : (warningCount > 0 ? 'warning' : 'ok')
   return {
-    status: issues.length > 0 ? 'error' : 'ok',
+    status,
     issueCount: issues.length,
+    errorCount,
+    warningCount,
     issues
   }
 }
@@ -399,6 +619,13 @@ export const DEFAULT_MODEL_CHECK_IGNORE_NODE_TYPES = [
   'Note',
   'DownloadAndLoadSAM2Model',
   'DownloadAndLoadDepthAnythingV2Model',
+  'DownloadAndLoadGIMMVFIModel',
+  'OnnxDetectionModelLoader',
+  'DWPreprocessor',
+  'RIFE VFI',
+  'FILM VFI',
+  'BBoxDetectorLoader(FaceParsing)',
+  'LoadSAM3Model',
   'WanVideoLoraSelectMulti',
   'WanVideoModelLoader',
   'WanVideoVAELoader',

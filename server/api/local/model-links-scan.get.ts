@@ -73,10 +73,12 @@ export default defineEventHandler(async (): Promise<ModelLinkScanResult> => {
     }
 
     const issueTemplates = Object.values(results).filter(result => result.status === 'error').length
+    const warningTemplates = Object.values(results).filter(result => result.status === 'warning').length
     return {
       available: true,
       checkedWorkflows: workflows.length,
       issueTemplates,
+      warningTemplates,
       results
     }
   } catch (error) {

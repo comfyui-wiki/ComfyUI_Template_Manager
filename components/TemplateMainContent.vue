@@ -229,6 +229,13 @@
                     <span v-if="modelLinkStats?.error" class="text-muted-foreground">({{ modelLinkStats.error }})</span>
                   </div>
                 </SelectItem>
+                <SelectItem value="warning">
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-amber-500 flex-shrink-0"></span>
+                    Hints
+                    <span v-if="modelLinkStats?.warning" class="text-muted-foreground">({{ modelLinkStats.warning }})</span>
+                  </div>
+                </SelectItem>
                 <SelectItem value="ok">
                   All links OK
                   <span v-if="modelLinkStats?.ok" class="text-muted-foreground">({{ modelLinkStats.ok }})</span>
@@ -311,10 +318,19 @@
               v-if="modelLinkStats && modelLinkStats.error > 0"
               type="button"
               class="px-2 py-0.5 bg-rose-100 hover:bg-rose-200 text-rose-900 dark:bg-rose-950/50 dark:text-rose-200 dark:hover:bg-rose-950 rounded text-xs font-medium transition-colors"
-              title="Show templates whose subgraph instance models are missing download URLs or do not match the definition"
+              title="Show templates with model link, widget or note issues"
               @click="$emit('update:selectedModelLinkStatus', selectedModelLinkStatus === 'error' ? 'all' : 'error')"
             >
-              {{ modelLinkStats.error }} with model URL issue{{ modelLinkStats.error > 1 ? 's' : '' }}
+              {{ modelLinkStats.error }} with model link issues
+            </button>
+            <button
+              v-if="modelLinkStats && modelLinkStats.warning > 0"
+              type="button"
+              class="px-2 py-0.5 bg-amber-100 hover:bg-amber-200 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200 dark:hover:bg-amber-950 rounded text-xs font-medium transition-colors"
+              title="Workflows that embed model values but have no model note (hint, not an error)"
+              @click="$emit('update:selectedModelLinkStatus', selectedModelLinkStatus === 'warning' ? 'all' : 'warning')"
+            >
+              {{ modelLinkStats.warning }} without model note
             </button>
             <span
               v-if="modelLinkScanning"
@@ -494,9 +510,11 @@ const props = defineProps<{
   modelLinkStats: {
     total: number
     ok: number
+    warning: number
     error: number
     checkedWorkflows: number
     issueTemplates: number
+    warningTemplates: number
   } | null
   modelLinkScanning: boolean
   modelLinkError: string | null

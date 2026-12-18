@@ -26,7 +26,7 @@ function startAutoScanWatcher(scanNodeCompat: (force?: boolean) => Promise<void>
     }
   )
 
-  void loadMode(true)
+  void loadMode()
 }
 
 export const useNodeCompat = () => {

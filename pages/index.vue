@@ -117,7 +117,10 @@
             :checked-workflows="modelLinkStats?.checkedWorkflows ?? 0"
             :issue-count="modelLinkStats?.error ?? 0"
             :issue-summaries="modelLinkIssueSummaries"
+            :warning-count="modelLinkStats?.warning ?? 0"
+            :warning-summaries="modelLinkWarningSummaries"
             @filter-issues="showModelLinkIssues"
+            @filter-warnings="showModelLinkWarnings"
             @select-template="jumpToModelLinkIssue"
           />
 
@@ -632,6 +635,7 @@ const {
   scanError: modelLinkError,
   getTemplateModelLinks,
   issueSummaries: modelLinkIssueSummaries,
+  warningSummaries: modelLinkWarningSummaries,
   scanModelLinks,
   resetScan: resetModelLinkScan
 } = useModelLinkScan()
@@ -775,14 +779,15 @@ const loadTemplates = async (owner: string, repo: string, branch: string, forceR
     console.log('[LoadTemplates] Categories with diff:', categoriesWithDiff.value?.length || 0)
     console.log('[LoadTemplates] Diff stats:', diffStats.value)
     console.log('[LoadTemplates] Branch permission:', branchPermission.value)
-
-    if (isLocalMode.value) {
-      await Promise.all([scanNodeCompat(), scanModelLinks()])
-    }
   } catch (error) {
     console.error('[LoadTemplates] Failed to load templates:', error)
   } finally {
     loading.value = false
+    // Local scans (deprecated nodes, model/note checks) refresh the badges in the
+    // background — never keep the template grid blocked on them.
+    if (isLocalMode.value) {
+      void Promise.all([scanNodeCompat(), scanModelLinks()])
+    }
   }
 }
 
@@ -1290,8 +1295,14 @@ const showModelLinkIssues = () => {
   searchQuery.value = ''
 }
 
+const showModelLinkWarnings = () => {
+  selectedModelLinkStatus.value = 'warning'
+  searchQuery.value = ''
+}
+
 const jumpToModelLinkIssue = (templateName: string) => {
-  selectedModelLinkStatus.value = 'error'
+  const status = getTemplateModelLinks(templateName)?.status
+  selectedModelLinkStatus.value = status === 'warning' ? 'warning' : 'error'
   searchQuery.value = templateName
 }
 

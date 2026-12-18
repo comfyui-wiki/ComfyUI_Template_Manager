@@ -78,8 +78,8 @@ describe('model-link-scan', () => {
 
   it('passes when inner loader documents the instance model', () => {
     const result = analyzeWorkflowModelLinks('ok', matchedSubgraphWorkflow(), whitelist)
-    expect(result.status).toBe('ok')
-    expect(result.issues).toHaveLength(0)
+    expect(result.status).toBe('warning')
+    expect(result.issues.filter(issue => issue.severity !== 'warning')).toHaveLength(0)
   })
 
   it('lets an instance-owned URL cover a multi-instance override', () => {
@@ -135,5 +135,172 @@ describe('model-link-scan', () => {
       }]
     }, whitelist)
     expect(result.issues.some(issue => issue.kind === 'widget_property_mismatch')).toBe(true)
+  })
+
+  it('flags widgets_values_named disagreeing with widgets_values', () => {
+    const result = analyzeWorkflowModelLinks('named', {
+      nodes: [{
+        id: 239,
+        type: 'UNETLoader',
+        widgets_values: ['wan_animate_2_distill_int8_convrot.safetensors', 'default'],
+        widgets_values_named: { unet_name: 'wan_animate_2_int8_convrot.safetensors' },
+        properties: {
+          models: [{
+            name: 'wan_animate_2_distill_int8_convrot.safetensors',
+            url: 'https://example.com/wan_animate_2_distill_int8_convrot.safetensors'
+          }]
+        }
+      }]
+    }, whitelist)
+    const issue = result.issues.find(issue => issue.kind === 'widget_named_mismatch')
+    expect(issue).toBeTruthy()
+    expect(issue?.models).toEqual(expect.arrayContaining([
+      'wan_animate_2_distill_int8_convrot.safetensors',
+      'wan_animate_2_int8_convrot.safetensors'
+    ]))
+  })
+
+  it('accepts matching widgets_values_named', () => {
+    const result = analyzeWorkflowModelLinks('named-ok', {
+      nodes: [
+        {
+          id: 2,
+          type: 'MarkdownNote',
+          widgets_values: ['## Model Links\n\n- [good.safetensors](https://example.com/good.safetensors)']
+        },
+        {
+          id: 1,
+          type: 'UNETLoader',
+          widgets_values: ['good.safetensors', 'default'],
+          widgets_values_named: { unet_name: 'good.safetensors' },
+          properties: {
+            models: [{
+              name: 'good.safetensors',
+              url: 'https://example.com/good.safetensors'
+            }]
+          }
+        }
+      ]
+    }, whitelist)
+    expect(result.status).toBe('ok')
+  })
+
+  it('flags models the workflow loads that the model note does not mention', () => {
+    const result = analyzeWorkflowModelLinks('note-missing', {
+      nodes: [
+        {
+          id: 1,
+          type: 'MarkdownNote',
+          widgets_values: ['## Model Links\n\n- [a.safetensors](https://example.com/a.safetensors)']
+        },
+        {
+          id: 2,
+          type: 'UNETLoader',
+          widgets_values: ['a.safetensors', 'default'],
+          properties: {
+            models: [{ name: 'a.safetensors', url: 'https://example.com/a.safetensors' }]
+          }
+        },
+        {
+          id: 3,
+          type: 'CLIPLoader',
+          widgets_values: ['b.safetensors', 'flux'],
+          properties: {
+            models: [{ name: 'b.safetensors', url: 'https://example.com/b.safetensors' }]
+          }
+        }
+      ]
+    }, whitelist)
+    const issue = result.issues.find(issue => issue.kind === 'note_missing_model')
+    expect(issue).toBeTruthy()
+    expect(issue?.models).toEqual(['b.safetensors'])
+  })
+
+  it('gives a hint (not an error) when templates load models without any note', () => {
+    const result = analyzeWorkflowModelLinks('no-note', {
+      nodes: [{
+        id: 2,
+        type: 'UNETLoader',
+        widgets_values: ['a.safetensors', 'default'],
+        properties: {
+          models: [{ name: 'a.safetensors', url: 'https://example.com/a.safetensors' }]
+        }
+      }]
+    }, whitelist)
+    expect(result.status).toBe('warning')
+    const issue = result.issues.find(issue => issue.kind === 'note_not_written')
+    expect(issue?.severity).toBe('warning')
+    expect(issue?.models).toEqual(['a.safetensors'])
+  })
+
+  it('accepts extra model entries listed in the note (variants or alternatives)', () => {
+    const result = analyzeWorkflowModelLinks('note-extra', {
+      nodes: [
+        {
+          id: 1,
+          type: 'MarkdownNote',
+          widgets_values: [
+            '## Model Links\n\n- [a.safetensors](https://example.com/a.safetensors)\n\n```\n📂 ComfyUI/\n├── 📂 models/\n│   ├── 📂 diffusion_models/\n│   │   ├── a.safetensors\n│   │   └── variant.safetensors\n```'
+          ]
+        },
+        {
+          id: 2,
+          type: 'UNETLoader',
+          widgets_values: ['a.safetensors', 'default'],
+          properties: {
+            models: [{ name: 'a.safetensors', url: 'https://example.com/a.safetensors' }]
+          }
+        }
+      ]
+    }, whitelist)
+    expect(result.status).toBe('ok')
+  })
+
+  it('gives a hint when templates only have non-model notes', () => {
+    const result = analyzeWorkflowModelLinks('tip-note', {
+      nodes: [
+        {
+          id: 1,
+          type: 'MarkdownNote',
+          widgets_values: ['Keep the frame rate identical in both boxes.']
+        },
+        {
+          id: 2,
+          type: 'UNETLoader',
+          widgets_values: ['a.safetensors', 'default'],
+          properties: {
+            models: [{ name: 'a.safetensors', url: 'https://example.com/a.safetensors' }]
+          }
+        }
+      ]
+    }, whitelist)
+    expect(result.status).toBe('warning')
+    expect(result.issues.some(issue => issue.kind === 'note_not_written' && issue.severity === 'warning')).toBe(true)
+  })
+
+  it('does not require models loaded by auto-download custom nodes in the note', () => {
+    const result = analyzeWorkflowModelLinks('custom-loader', {
+      nodes: [
+        {
+          id: 1,
+          type: 'MarkdownNote',
+          widgets_values: ['## Model Links\n\n- [a.safetensors](https://example.com/a.safetensors)']
+        },
+        {
+          id: 2,
+          type: 'UNETLoader',
+          widgets_values: ['a.safetensors', 'default'],
+          properties: {
+            models: [{ name: 'a.safetensors', url: 'https://example.com/a.safetensors' }]
+          }
+        },
+        {
+          id: 3,
+          type: 'DWPreprocessor',
+          widgets_values: ['yolox_l.onnx', 'dw-ll_ucoco_384_bs5.torchscript.pt']
+        }
+      ]
+    }, whitelist)
+    expect(result.status).toBe('ok')
   })
 })

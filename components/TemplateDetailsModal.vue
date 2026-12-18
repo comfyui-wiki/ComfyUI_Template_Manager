@@ -42,6 +42,55 @@
             </CardContent>
           </Card>
 
+          <!-- Model link / note scan results -->
+          <Card v-if="scanIssues && scanIssues.length">
+            <CardHeader>
+              <CardTitle class="text-base">Model Link &amp; Note Scan</CardTitle>
+              <p class="text-xs text-muted-foreground mt-1">
+                {{ scanStatus === 'warning' ? 'Hint — the workflow loads models but has no model note.' : 'Issues between loader model values, download URLs and the model note.' }}
+              </p>
+            </CardHeader>
+            <CardContent>
+              <ul class="space-y-3">
+                <li
+                  v-for="(item, index) in scanIssuePresentations"
+                  :key="index"
+                  class="rounded-md border p-3 space-y-1.5"
+                >
+                  <div class="flex items-start gap-2">
+                    <span
+                      class="mt-1.5 w-2 h-2 rounded-full shrink-0"
+                      :class="item.severity === 'warning' ? 'bg-amber-500' : 'bg-rose-500'"
+                    />
+                    <div class="min-w-0 flex-1 space-y-1">
+                      <p class="text-sm font-medium">
+                        {{ item.title }}
+                      </p>
+                      <p v-if="item.location" class="text-xs text-muted-foreground font-mono">
+                        {{ item.location }}
+                      </p>
+                      <p v-if="item.description" class="text-xs text-muted-foreground">
+                        {{ item.description }}
+                      </p>
+                      <div v-for="(detail, detailIndex) in item.details" :key="detailIndex" class="pt-1">
+                        <p class="text-[11px] uppercase tracking-wide text-muted-foreground">
+                          {{ detail.label }}
+                        </p>
+                        <div class="mt-1 flex flex-wrap gap-1">
+                          <code
+                            v-for="value in detail.values"
+                            :key="value"
+                            class="px-1.5 py-0.5 rounded bg-muted font-mono text-[11px] break-all"
+                          >{{ value }}</code>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </li>
+              </ul>
+            </CardContent>
+          </Card>
+
           <!-- Model links for the Add models importer -->
           <Card>
             <CardHeader>
@@ -326,6 +375,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Button } from '~/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '~/components/ui/card'
 import { exportModelLinks, formatModelLinksJson, type ExportedModelLink } from '~/lib/model-link-export'
+import type { ModelLinkIssue } from '~/lib/model-link-scan/types'
+import { describeIssue } from '~/lib/model-link-scan/presentation'
 import { readMinComfyUIVersion } from '~/lib/template-comfyui-version'
 
 interface Props {
@@ -333,6 +384,8 @@ interface Props {
   template: any
   repo: string
   branch: string
+  scanIssues?: ModelLinkIssue[]
+  scanStatus?: string
 }
 
 const props = defineProps<Props>()
@@ -357,6 +410,7 @@ const modelLinks = ref<ExportedModelLink[]>([])
 const modelLinksStatus = ref<'idle' | 'loading' | 'ready'>('idle')
 const modelLinksCopied = ref(false)
 const modelLinksJson = computed(() => formatModelLinksJson(modelLinks.value))
+const scanIssuePresentations = computed(() => (props.scanIssues ?? []).map(describeIssue))
 
 
 const outputFiles = computed(() => {

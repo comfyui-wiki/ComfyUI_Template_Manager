@@ -141,26 +141,32 @@
             </svg>
           </span>
         </span>
-        <!-- Model download URL issues (local scan) -->
-        <span
-          v-if="modelLinkBadge"
-          class="px-1.5 py-0.5 text-[10px] font-bold rounded shadow-lg text-right max-w-[148px] bg-rose-600 text-white"
-          :title="modelLinkTitle"
-        >
-          <span class="block leading-tight">MODEL URL</span>
+        <!-- Model download URL / note issues (local scan) -->
+        <span v-if="modelLinkBadge" class="relative group">
           <span
-            v-for="label in modelLinkBadge.labels"
-            :key="label"
-            class="block font-semibold leading-tight truncate"
+            class="block px-1.5 py-0.5 text-[10px] font-bold rounded shadow-lg text-right max-w-[148px] text-white cursor-help"
+            :class="modelLinkBadge.badgeClass"
+            :aria-label="modelLinkTitle"
+            @click.stop="showDetailsModal = true"
           >
-            {{ label }}
+            <span class="block leading-tight">{{ modelLinkBadge.header }}</span>
+            <span
+              v-for="label in modelLinkBadge.labels"
+              :key="label"
+              class="block font-semibold leading-tight truncate"
+            >
+              {{ label }}
+            </span>
+            <span
+              v-if="modelLinkBadge.extraCount"
+              class="block font-medium leading-tight opacity-90"
+            >
+              +{{ modelLinkBadge.extraCount }} more
+            </span>
           </span>
-          <span
-            v-if="modelLinkBadge.extraCount"
-            class="block font-medium leading-tight opacity-90"
-          >
-            +{{ modelLinkBadge.extraCount }} more
-          </span>
+          <div class="hidden group-hover:block absolute right-0 top-full mt-1 z-50 w-60 max-h-48 overflow-auto rounded-md bg-zinc-900/95 text-white text-[10px] font-normal leading-snug p-2 text-left shadow-xl whitespace-pre-line">
+            {{ modelLinkTitle }}
+          </div>
         </span>
         <!-- Node compat badge (local ComfyUI scan) -->
         <span
@@ -425,6 +431,8 @@
       :template="template"
       :repo="repo || 'Comfy-Org/workflow_templates'"
       :branch="branch || 'main'"
+      :scan-issues="modelLinks?.issues ?? []"
+      :scan-status="modelLinks?.status ?? 'ok'"
     />
   </Card>
 </template>
@@ -436,6 +444,7 @@ import { getCardDistributionStatuses, isAvailableOnDistribution } from '@/compos
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import TemplateDetailsModal from '@/components/TemplateDetailsModal.vue'
+import { describeIssueText } from '~/lib/model-link-scan/presentation'
 interface LogoInfo {
   provider: string | string[]
   label?: string
@@ -484,19 +493,23 @@ const modelLinkBadge = computed(() => {
   if (!modelLinks.value || modelLinks.value.status === 'ok') return null
   const labels: string[] = []
   for (const issue of modelLinks.value.issues) {
-    const modelName = issue.models?.[0]?.split('/').pop() || issue.kind
+    const modelName = issue.kind === 'note_not_written'
+      ? 'no model note'
+      : (issue.models?.[0]?.split('/').pop() || issue.kind)
     if (!labels.includes(modelName)) labels.push(modelName)
   }
   const visibleLimit = 3
   return {
     labels: labels.slice(0, visibleLimit),
-    extraCount: Math.max(0, labels.length - visibleLimit)
+    extraCount: Math.max(0, labels.length - visibleLimit),
+    header: modelLinks.value.status === 'warning' ? 'HINT' : 'MODEL LINK',
+    badgeClass: modelLinks.value.status === 'warning' ? 'bg-amber-500' : 'bg-rose-600'
   }
 })
 
 const modelLinkTitle = computed(() => {
   if (!modelLinks.value || modelLinks.value.status === 'ok') return ''
-  return ['Model download issues:', ...modelLinks.value.issues.map(issue => issue.message)].join('\n')
+  return modelLinks.value.issues.map(describeIssueText).join('\n\n')
 })
 
 const deprecatedNodeLabel = (issue: { nodeType: string; message: string }) => {

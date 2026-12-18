@@ -1,5 +1,6 @@
 import { ref, computed, watch } from 'vue'
 import type { ModelLinkScanResult, TemplateModelLinkResult } from '~/lib/model-link-scan/types'
+import { describeIssueText } from '~/lib/model-link-scan/presentation'
 
 const scanResult = ref<ModelLinkScanResult | null>(null)
 const isScanning = ref(false)
@@ -21,7 +22,7 @@ function startAutoScanWatcher(scanModelLinks: () => Promise<void>) {
     }
   )
 
-  void loadMode(true)
+  void loadMode()
 }
 
 export const useModelLinkScan = () => {
@@ -41,9 +42,11 @@ export const useModelLinkScan = () => {
     return {
       total: values.length,
       ok: values.filter(result => result.status === 'ok').length,
+      warning: values.filter(result => result.status === 'warning').length,
       error: values.filter(result => result.status === 'error').length,
       checkedWorkflows: scanResult.value.checkedWorkflows ?? values.length,
-      issueTemplates: scanResult.value.issueTemplates ?? values.filter(result => result.status === 'error').length
+      issueTemplates: scanResult.value.issueTemplates ?? values.filter(result => result.status === 'error').length,
+      warningTemplates: scanResult.value.warningTemplates ?? values.filter(result => result.status === 'warning').length
     }
   })
 
@@ -54,7 +57,18 @@ export const useModelLinkScan = () => {
       .map(([name, result]) => ({
         name,
         issueCount: result.issueCount,
-        preview: result.issues[0]?.message ?? ''
+        preview: result.issues[0] ? describeIssueText(result.issues[0]) : ''
+      }))
+  })
+
+  const warningSummaries = computed(() => {
+    if (!isAvailable.value || !scanResult.value?.results) return []
+    return Object.entries(scanResult.value.results)
+      .filter(([, result]) => result.status === 'warning')
+      .map(([name, result]) => ({
+        name,
+        issueCount: result.issueCount,
+        preview: result.issues[0] ? describeIssueText(result.issues[0]) : ''
       }))
   })
 
@@ -117,6 +131,7 @@ export const useModelLinkScan = () => {
     showModelLinkFilter,
     scanStats,
     issueSummaries,
+    warningSummaries,
     templateResults,
     getTemplateModelLinks,
     scanModelLinks,
