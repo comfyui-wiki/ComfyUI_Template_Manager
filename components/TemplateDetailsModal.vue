@@ -16,6 +16,12 @@
 
         <!-- Content -->
         <div v-else class="space-y-6">
+          <!-- Structured diff vs compare ref (local repo mode) -->
+          <TemplateChangesCard
+            :open="isOpen"
+            :template-name="template?.name"
+          />
+
           <!-- Download Workflow JSON -->
           <Card>
             <CardHeader>
