@@ -179,11 +179,27 @@
           <div v-if="isMounted && showRepoTools && selectedBranch" class="flex items-center gap-1">
             <span class="text-xs text-muted-foreground whitespace-nowrap">Changes</span>
             <Select :model-value="selectedDiffStatus" @update:model-value="$emit('update:selectedDiffStatus', $event)">
-              <SelectTrigger class="h-8 text-xs" :class="selectedDiffStatus !== 'all' ? 'w-[110px] border-primary' : 'w-[80px]'">
+              <SelectTrigger
+                class="h-8 text-xs"
+                :class="selectedDiffStatus === 'all'
+                  ? 'w-[80px]'
+                  : selectedDiffStatus === 'changed'
+                    ? 'w-[145px] border-primary'
+                    : 'w-[110px] border-primary'"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All</SelectItem>
+                <SelectItem value="changed">
+                  <div class="flex items-center gap-1.5">
+                    <span class="flex flex-shrink-0 gap-0.5">
+                      <span class="w-2 h-2 rounded-full bg-green-500"></span>
+                      <span class="w-2 h-2 rounded-full bg-yellow-500"></span>
+                    </span>
+                    New &amp; Modified
+                  </div>
+                </SelectItem>
                 <SelectItem value="new">
                   <div class="flex items-center gap-1.5">
                     <span class="w-2 h-2 rounded-full bg-green-500 flex-shrink-0"></span>New

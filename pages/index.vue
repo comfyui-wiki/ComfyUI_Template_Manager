@@ -665,7 +665,7 @@ const selectedCategory = useLocalStorage('tmgr_selectedCategory', 'all')
 const selectedModel = useLocalStorage('tmgr_selectedModel', 'all')
 const selectedTag = useLocalStorage('tmgr_selectedTag', 'all')
 const selectedRunsOn = useLocalStorage('tmgr_selectedRunsOn', 'all') // all, api, opensource
-const selectedDiffStatus = useLocalStorage('tmgr_selectedDiffStatus', 'all') // all, new, modified, deleted, unchanged
+const selectedDiffStatus = useLocalStorage('tmgr_selectedDiffStatus', 'all') // all, changed (new+modified), new, modified, deleted, unchanged
 const selectedMode = useLocalStorage('tmgr_selectedMode', 'all') // all, app, normal
 const selectedThumbnailStatus = useLocalStorage('tmgr_selectedThumbnailStatus', 'all') // all, missing
 const selectedCompatStatus = useLocalStorage('tmgr_selectedCompatStatus', 'all') // all, ok, warning
@@ -1207,7 +1207,10 @@ const filteredTemplates = computed(() => {
   }
 
   // Filter by diff status
-  if (selectedDiffStatus.value !== 'all') {
+  if (selectedDiffStatus.value === 'changed') {
+    // Combined filter: templates that are new or modified compared to main
+    templates = templates.filter(t => t.diffStatus === 'new' || t.diffStatus === 'modified')
+  } else if (selectedDiffStatus.value !== 'all') {
     templates = templates.filter(t => t.diffStatus === selectedDiffStatus.value)
   }
 
