@@ -72,6 +72,11 @@
       "code": "he",
       "name": "עברית",
       "indexFile": "index.he.json"
+    },
+    {
+      "code": "de",
+      "name": "Deutsch",
+      "indexFile": "index.de.json"
     }
   ],
   "i18nDataPath": {

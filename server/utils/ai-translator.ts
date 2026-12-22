@@ -73,7 +73,8 @@ const LANGUAGE_NAMES: Record<string, string> = {
   'pt-BR': 'Brazilian Portuguese (Português do Brasil)',
   fa: 'Persian (فارسی)',
   it: 'Italian (Italiano)',
-  he: 'Hebrew (עברית)'
+  he: 'Hebrew (עברית)',
+  de: 'German (Deutsch)'
 }
 
 export function getLanguageName(code: string): string {

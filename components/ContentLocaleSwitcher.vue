@@ -67,7 +67,8 @@ const SHORT_LABELS: Record<string, string> = {
   fr: 'FR',
   it: 'IT',
   tr: 'TR',
-  'pt-BR': 'PT'
+  'pt-BR': 'PT',
+  de: 'DE'
 }
 
 const shortCode = computed(() => {
