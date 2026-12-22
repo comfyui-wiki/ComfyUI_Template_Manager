@@ -260,6 +260,51 @@
             </Select>
           </div>
 
+          <!-- Repo CI checks (local mode) -->
+          <div v-if="showCiFilter" class="flex items-center gap-1">
+            <span class="text-xs text-muted-foreground whitespace-nowrap">CI</span>
+            <Select
+              :model-value="selectedCiStatus"
+              :disabled="!ciAvailable || ciScanning"
+              @update:model-value="$emit('update:selectedCiStatus', $event)"
+            >
+              <SelectTrigger
+                class="h-8 text-xs"
+                data-testid="ci-status-filter"
+                :class="selectedCiStatus !== 'all'
+                  ? (selectedCiStatus === 'hints'
+                    ? 'w-[130px] border-amber-500 text-amber-700'
+                    : selectedCiStatus === 'ok'
+                      ? 'w-[120px] border-emerald-500 text-emerald-700'
+                      : 'w-[130px] border-rose-500 text-rose-700')
+                  : 'w-[80px]'"
+              >
+                <SelectValue :placeholder="ciScanning ? 'Scanning…' : 'All'" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                <SelectItem value="errors">
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-rose-500 flex-shrink-0"></span>
+                    Has errors
+                    <span v-if="ciStats" class="text-muted-foreground">({{ ciStats.errors }})</span>
+                  </div>
+                </SelectItem>
+                <SelectItem value="hints">
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-amber-500 flex-shrink-0"></span>
+                    Has hints
+                    <span v-if="ciStats" class="text-muted-foreground">({{ ciStats.hints }})</span>
+                  </div>
+                </SelectItem>
+                <SelectItem value="ok">
+                  Passing
+                  <span v-if="ciStats" class="text-muted-foreground">({{ ciStats.passing }})</span>
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
           <!-- Deprecated node filter (local mode) -->
           <div v-if="showNodeCompatFilter" class="flex items-center gap-1">
             <span class="text-xs text-muted-foreground whitespace-nowrap">Deprecated</span>
@@ -295,7 +340,7 @@
 
           <!-- Clear Filters Button -->
           <Button
-            v-if="selectedModel !== 'all' || selectedTag !== 'all' || selectedRunsOn !== 'all' || selectedDiffStatus !== 'all' || selectedMode !== 'all' || selectedThumbnailStatus !== 'all' || selectedCompatStatus !== 'all' || selectedModelLinkStatus !== 'all' || searchQuery"
+            v-if="selectedModel !== 'all' || selectedTag !== 'all' || selectedRunsOn !== 'all' || selectedDiffStatus !== 'all' || selectedMode !== 'all' || selectedThumbnailStatus !== 'all' || selectedCompatStatus !== 'all' || selectedModelLinkStatus !== 'all' || selectedCiStatus !== 'all' || searchQuery"
             variant="outline"
             size="sm"
             @click="$emit('clear-filters')"
@@ -447,6 +492,16 @@
           {{ replaceMessage.text }}
         </div>
 
+        <div
+          v-if="orderMessage"
+          class="mb-4 rounded-md px-3 py-2 text-sm"
+          :class="orderMessage.type === 'success'
+            ? 'dm-callout-success'
+            : 'dm-callout-danger'"
+        >
+          {{ orderMessage.text }}
+        </div>
+
         <!-- Loading State -->
         <div v-if="loading" class="text-center py-12">
           <div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
@@ -454,7 +509,7 @@
         </div>
 
         <!-- Empty State -->
-        <div v-else-if="filteredTemplates.length === 0" class="text-center py-12">
+        <div v-else-if="displayTemplates.length === 0" class="text-center py-12">
           <svg class="mx-auto w-12 h-12 text-muted-foreground mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
@@ -519,9 +574,18 @@ const props = defineProps<{
   selectedThumbnailStatus: string
   selectedCompatStatus: string
   selectedModelLinkStatus: string
+  selectedCiStatus: string
   nodeCompatAvailable: boolean
   showNodeCompatFilter: boolean
   showModelLinkFilter: boolean
+  showCiFilter: boolean
+  ciAvailable: boolean
+  ciStats: {
+    errors: number
+    hints: number
+    passing: number
+  } | null
+  ciScanning: boolean
   modelLinkAvailable: boolean
   modelLinkStats: {
     total: number
@@ -577,6 +641,7 @@ const emit = defineEmits<{
   'update:selectedThumbnailStatus': [value: string]
   'update:selectedCompatStatus': [value: string]
   'update:selectedModelLinkStatus': [value: string]
+  'update:selectedCiStatus': [value: string]
   'update:searchQuery': [value: string]
   'update:sortBy': [value: string]
   'clear-filters': []

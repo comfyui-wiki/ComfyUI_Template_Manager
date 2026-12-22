@@ -168,6 +168,27 @@
             {{ modelLinkTitle }}
           </div>
         </span>
+        <!-- Repo CI checks badge (local mode) -->
+        <span v-if="ciBadge" class="relative group">
+          <span
+            class="block px-1.5 py-0.5 text-[10px] font-bold rounded shadow-lg text-right max-w-[148px] text-white cursor-help"
+            :class="ciBadge.badgeClass"
+            :title="ciTitle"
+            :aria-label="ciTitle"
+            @click.stop="showDetailsModal = true"
+          >
+            <span class="block leading-tight">{{ ciBadge.header }}</span>
+            <span class="block font-semibold leading-tight truncate">
+              {{ ciBadge.label }}
+            </span>
+            <span
+              v-if="ciBadge.extraCount"
+              class="block font-medium leading-tight opacity-90"
+            >
+              +{{ ciBadge.extraCount }} more
+            </span>
+          </span>
+        </span>
         <!-- Node compat badge (local ComfyUI scan) -->
         <span
           v-if="nodeCompatBadge"
@@ -485,9 +506,41 @@ const githubWorkflowUrl = computed(() =>
 const { resolveRepoFileUrl, isLocalMode } = useRepoAssets()
 const { getTemplateCompat } = useNodeCompat()
 const { getTemplateModelLinks } = useModelLinkScan()
+const { getTemplateCi } = useCiChecks()
 
 const nodeCompat = computed(() => getTemplateCompat(props.template.name))
 const modelLinks = computed(() => getTemplateModelLinks(props.template.name))
+const ciBucket = computed(() => getTemplateCi(props.template.name))
+
+const ciBadge = computed(() => {
+  if (!ciBucket.value) return null
+  const errors = ciBucket.value.errors
+  const hints = ciBucket.value.hints
+  if (errors.length > 0) {
+    return {
+      header: 'CI',
+      label: errors[0].message,
+      extraCount: Math.max(0, errors.length + hints.length - 1),
+      badgeClass: 'bg-rose-600'
+    }
+  }
+  if (hints.length > 0) {
+    return {
+      header: 'HINT',
+      label: hints[0].message,
+      extraCount: Math.max(0, hints.length - 1),
+      badgeClass: 'bg-amber-500'
+    }
+  }
+  return null
+})
+
+const ciTitle = computed(() => {
+  if (!ciBucket.value) return ''
+  return [...ciBucket.value.errors, ...ciBucket.value.hints]
+    .map(issue => `${issue.checkTitle}: ${issue.message}`)
+    .join('\n')
+})
 
 const modelLinkBadge = computed(() => {
   if (!modelLinks.value || modelLinks.value.status === 'ok') return null

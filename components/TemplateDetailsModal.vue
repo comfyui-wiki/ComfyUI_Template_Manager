@@ -97,6 +97,41 @@
             </CardContent>
           </Card>
 
+          <!-- Repo CI checks for this template -->
+          <Card v-if="ciErrors.length || ciHints.length">
+            <CardHeader>
+              <CardTitle class="text-base">CI checks</CardTitle>
+              <p class="text-xs text-muted-foreground mt-1">
+                Issues reported by the workflow_templates GitHub Actions validation scripts.
+              </p>
+            </CardHeader>
+            <CardContent class="space-y-3">
+              <ul v-if="ciErrors.length" class="space-y-2">
+                <li
+                  v-for="(issue, index) in ciErrors"
+                  :key="`ci-error-${index}`"
+                  class="rounded-md border border-rose-500/40 p-3"
+                >
+                  <p class="text-sm font-medium">{{ issue.checkTitle }}</p>
+                  <p class="text-xs text-muted-foreground mt-1">{{ issue.message }}</p>
+                </li>
+              </ul>
+              <div v-if="ciHints.length">
+                <p class="text-xs font-semibold text-muted-foreground mb-2">Hints</p>
+                <ul class="space-y-2">
+                  <li
+                    v-for="(issue, index) in ciHints"
+                    :key="`ci-hint-${index}`"
+                    class="rounded-md border p-3"
+                  >
+                    <p class="text-sm font-medium">{{ issue.checkTitle }}</p>
+                    <p class="text-xs text-muted-foreground mt-1">{{ issue.message }}</p>
+                  </li>
+                </ul>
+              </div>
+            </CardContent>
+          </Card>
+
           <!-- Model links for the Add models importer -->
           <Card>
             <CardHeader>
@@ -417,6 +452,10 @@ const modelLinksStatus = ref<'idle' | 'loading' | 'ready'>('idle')
 const modelLinksCopied = ref(false)
 const modelLinksJson = computed(() => formatModelLinksJson(modelLinks.value))
 const scanIssuePresentations = computed(() => (props.scanIssues ?? []).map(describeIssue))
+const { getTemplateCi } = useCiChecks()
+const ciBucket = computed(() => props.template?.name ? getTemplateCi(props.template.name) : null)
+const ciErrors = computed(() => ciBucket.value?.errors ?? [])
+const ciHints = computed(() => ciBucket.value?.hints ?? [])
 
 
 const outputFiles = computed(() => {

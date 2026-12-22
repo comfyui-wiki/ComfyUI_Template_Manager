@@ -130,6 +130,23 @@
             @select-template="jumpToModelLinkIssue"
           />
 
+          <CiChecksBanner
+            v-if="isMounted && isLocalMode"
+            class="mt-3"
+            :scanning="ciScanning"
+            :available="ciAvailable"
+            :error="ciError"
+            :error-count="ciStats?.errorCount ?? 0"
+            :hint-count="ciStats?.hintCount ?? 0"
+            :checks="ciStats?.checks ?? []"
+            :issue-summaries="ciIssueSummaries"
+            :hint-summaries="ciHintSummaries"
+            @refresh="scanCiChecks(true)"
+            @filter-errors="showCiErrors"
+            @filter-hints="showCiHints"
+            @select-template="jumpToCiIssue"
+          />
+
           <!-- Branch Info and PR Actions -->
           <div v-if="isMounted && selectedRepo && selectedBranch" class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-sm">
             <!-- Branch Info -->
@@ -445,9 +462,14 @@
       v-model:selected-thumbnail-status="selectedThumbnailStatus"
       v-model:selected-compat-status="selectedCompatStatus"
       v-model:selected-model-link-status="selectedModelLinkStatus"
+      v-model:selected-ci-status="selectedCiStatus"
       :node-compat-available="nodeCompatAvailable"
       :show-node-compat-filter="showNodeCompatFilter"
       :show-model-link-filter="showModelLinkFilter"
+      :show-ci-filter="showCiFilter"
+      :ci-available="ciAvailable"
+      :ci-stats="ciFilterStats"
+      :ci-scanning="ciScanning"
       :node-compat-stats="nodeCompatStats"
       :node-compat-scanning="nodeCompatScanning"
       :node-compat-error="nodeCompatError"
@@ -572,6 +594,7 @@ import ThumbnailFieldEditor from '~/components/ThumbnailFieldEditor.vue'
 import LocalModeBanner from '~/components/LocalModeBanner.vue'
 import ModelLinkScanBanner from '~/components/ModelLinkScanBanner.vue'
 import NoteModelSizeScan from '~/components/NoteModelSizeScan.vue'
+import CiChecksBanner from '~/components/CiChecksBanner.vue'
 import ContentLocaleSwitcher from '~/components/ContentLocaleSwitcher.vue'
 
 const { status } = useAuth()
@@ -641,6 +664,33 @@ const {
 } = useModelLinkScan()
 
 const {
+  isAvailable: ciAvailable,
+  showCiFilter,
+  scanStats: ciStats,
+  isScanning: ciScanning,
+  scanError: ciError,
+  getTemplateCi,
+  issueSummaries: ciIssueSummaries,
+  hintSummaries: ciHintSummaries,
+  scanCiChecks,
+  resetScan: resetCiScan
+} = useCiChecks()
+
+const ciFilterStats = computed(() => {
+  if (!ciAvailable.value) return null
+  let errors = 0
+  let hints = 0
+  let passing = 0
+  for (const template of allTemplates.value) {
+    const bucket = getTemplateCi(template.name)
+    if (bucket?.errors.length) errors += 1
+    else if (bucket?.hints.length) hints += 1
+    else passing += 1
+  }
+  return { errors, hints, passing }
+})
+
+const {
   contentLocale,
   availableLocales,
   translatedCategories,
@@ -652,9 +702,11 @@ const {
 const handleLocalSettingsSaved = () => {
   resetNodeCompatScan()
   resetModelLinkScan()
+  resetCiScan()
   if (isLocalMode.value) {
     void scanNodeCompat(true)
     void scanModelLinks()
+    void scanCiChecks(true)
   }
 }
 
@@ -670,6 +722,7 @@ const selectedMode = useLocalStorage('tmgr_selectedMode', 'all') // all, app, no
 const selectedThumbnailStatus = useLocalStorage('tmgr_selectedThumbnailStatus', 'all') // all, missing
 const selectedCompatStatus = useLocalStorage('tmgr_selectedCompatStatus', 'all') // all, ok, warning
 const selectedModelLinkStatus = useLocalStorage('tmgr_selectedModelLinkStatus', 'all') // all, ok, error
+const selectedCiStatus = useLocalStorage('tmgr_selectedCiStatus', 'all') // all, errors, hints, ok
 const sortBy = useLocalStorage('tmgr_sortBy', 'latest')
 const noticeDismissed = ref(false)
 const showTranslationManager = ref(false)
@@ -786,7 +839,7 @@ const loadTemplates = async (owner: string, repo: string, branch: string, forceR
     // Local scans (deprecated nodes, model/note checks) refresh the badges in the
     // background — never keep the template grid blocked on them.
     if (isLocalMode.value) {
-      void Promise.all([scanNodeCompat(), scanModelLinks()])
+      void Promise.all([scanNodeCompat(), scanModelLinks(), scanCiChecks()])
     }
   }
 }
@@ -930,7 +983,7 @@ onActivated(async () => {
       }
     }
   } else if (isLocalMode.value) {
-    await scanModelLinks()
+    await Promise.all([scanModelLinks(), scanCiChecks()])
   }
 })
 
@@ -1236,6 +1289,18 @@ const filteredTemplates = computed(() => {
     })
   }
 
+  if (ciAvailable.value && selectedCiStatus.value !== 'all') {
+    templates = templates.filter((t) => {
+      const bucket = getTemplateCi(t.name)
+      const hasErrors = Boolean(bucket?.errors.length)
+      const hasHints = Boolean(bucket?.hints.length)
+      if (selectedCiStatus.value === 'errors') return hasErrors
+      if (selectedCiStatus.value === 'hints') return !hasErrors && hasHints
+      if (selectedCiStatus.value === 'ok') return !hasErrors && !hasHints
+      return true
+    })
+  }
+
   // Filter by mode (app vs normal)
   if (selectedMode.value === 'app') {
     templates = templates.filter(t => t.name?.endsWith('.app'))
@@ -1309,6 +1374,22 @@ const jumpToModelLinkIssue = (templateName: string) => {
   searchQuery.value = templateName
 }
 
+const showCiErrors = () => {
+  selectedCiStatus.value = 'errors'
+  searchQuery.value = ''
+}
+
+const showCiHints = () => {
+  selectedCiStatus.value = 'hints'
+  searchQuery.value = ''
+}
+
+const jumpToCiIssue = (templateName: string) => {
+  const bucket = getTemplateCi(templateName)
+  selectedCiStatus.value = bucket?.errors.length ? 'errors' : 'hints'
+  searchQuery.value = templateName
+}
+
 const clearFilters = () => {
   selectedModel.value = 'all'
   selectedTag.value = 'all'
@@ -1318,6 +1399,7 @@ const clearFilters = () => {
   selectedThumbnailStatus.value = 'all'
   selectedCompatStatus.value = 'all'
   selectedModelLinkStatus.value = 'all'
+  selectedCiStatus.value = 'all'
   searchQuery.value = ''
 }
 

@@ -207,6 +207,12 @@
           <div class="grid gap-8 lg:grid-cols-3">
             <!-- Left/Middle Column: Workflow + Form -->
             <div class="lg:col-span-2 space-y-6">
+              <CiChecksPanel
+                v-if="isLocalMode && !isCreateMode"
+                :template-name="templateName"
+                :workflow-content="workflowContent || updatedWorkflowContent"
+              />
+
               <!-- Workflow File Section with Input Files -->
               <WorkflowFileManager
                 ref="workflowFileManagerRef"
@@ -1319,6 +1325,7 @@ import LogosEditor from '~/components/LogosEditor.vue'
 import LogoManager from '~/components/LogoManager.vue'
 import MainBranchWarningDialog from '~/components/MainBranchWarningDialog.vue'
 import BundleSelector from '~/components/BundleSelector.vue'
+import CiChecksPanel from '~/components/CiChecksPanel.vue'
 import { calculateWorkflowModelSizes, type ModelSizeDetail } from '~/lib/utils'
 import { applyMinComfyUIVersion, readMinComfyUIVersion } from '~/lib/template-comfyui-version'
 
